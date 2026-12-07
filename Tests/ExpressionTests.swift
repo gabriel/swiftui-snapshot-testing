@@ -11,9 +11,6 @@ struct MyView: View {
             Text("Loaded")
         } else {
             Text("Loading")
-                .task {
-                    try? await model.load()
-                }
         }
     }
 }
@@ -28,16 +25,19 @@ class MyViewModel: ObservableObject {
     }
 }
 
+@MainActor
 @Test
 func testAsyncTask() async throws {
-    let model = await MyViewModel()
+    let model = MyViewModel()
     let view = MyView(model: model)
 
     // Loading
-    await assertRender(view: view, device: .any)
+    assertRender(view: view, device: .any)
 
+    async let loading: Void = model.load()
     try #require(await expression { model.loaded })
+    try await loading
 
     // Loaded
-    await assertRender(view: view, device: .any)
+    assertRender(view: view, device: .any)
 }
