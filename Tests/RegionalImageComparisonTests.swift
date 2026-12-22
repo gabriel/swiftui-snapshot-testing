@@ -159,27 +159,43 @@ final class RegionalImageComparisonTests: XCTestCase {
     /// Independent scalar oracle: visit every pixel and count rectangle membership directly.
     func testDeterministicCasesAgreeWithScalarOracle() throws {
         let reference = try buffer()
-        let regions = [region([.init(x: 0, y: 0, width: 3, height: 2),
-                               .init(x: 1, y: 1, width: 3, height: 2)], count: 3),
-                       region([.init(x: 4, y: 0, width: 2, height: 4)], delta: 1, count: 2)]
-        var random: UInt64 = 42
+        var seed: UInt64 = 42
+        func next(_ limit: Int) -> Int {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int(seed >> 32) % limit
+        }
+
+        // Restrict each group to its own columns. Rectangles within a group can overlap.
+        func randomRegion(columns: Range<Int>) -> SnapshotToleranceRegion {
+            let rectangles = (0 ... next(4)).map { _ in
+                let x = columns.lowerBound + next(columns.count)
+                let y = next(reference.height)
+                return SnapshotPixelRect(x: x, y: y, width: 1 + next(columns.upperBound - x),
+                                         height: 1 + next(reference.height - y))
+            }
+            return region(rectangles, delta: UInt8(next(4)), count: next(5), alpha: UInt8(253 + next(3)))
+        }
+
         var accepted = 0
         var rejected = 0
-        for _ in 0 ..< 400 {
+        for iteration in 0 ..< 2000 {
+            let split = 1 + next(reference.width - 1)
+            let regions = [randomRegion(columns: split ..< reference.width), randomRegion(columns: 0 ..< split)]
             var changes: [(Int, Int, Int, UInt8)] = []
-            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            for _ in 0 ..< Int(random % 6) {
-                random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-                changes.append((Int(random >> 32) % 6, Int(random >> 24) % 4,
-                                Int(random >> 16) % 4, Int(random >> 16) % 4 == 3 ? 254 : UInt8(98 + (random >> 8) % 5)))
+            for _ in 0 ..< next(6) {
+                let channel = next(4)
+                let value = channel == 3 ? UInt8(253 + next(3)) : UInt8(97 + next(7))
+                changes.append((next(reference.width), next(reference.height), channel, value))
             }
-            let actual = try buffer(stride: 27, changes: changes)
+            let actual = try buffer(stride: reference.bytesPerRow + next(8), changes: changes, padding: 127)
             var counts = [0, 0]
             var expected = true
-            for y in 0 ..< 4 {
-                for x in 0 ..< 6 {
-                    let a = Array(actual.data[(y * 27 + x * 4) ..< (y * 27 + x * 4 + 4)])
-                    let b = Array(reference.data[(y * 24 + x * 4) ..< (y * 24 + x * 4 + 4)])
+            for y in 0 ..< reference.height {
+                for x in 0 ..< reference.width {
+                    let actualOffset = y * actual.bytesPerRow + x * 4
+                    let referenceOffset = y * reference.bytesPerRow + x * 4
+                    let a = Array(actual.data[actualOffset ..< actualOffset + 4])
+                    let b = Array(reference.data[referenceOffset ..< referenceOffset + 4])
                     if a == b {
                         continue
                     }
@@ -198,7 +214,7 @@ final class RegionalImageComparisonTests: XCTestCase {
                     }
                 }
             }
-            XCTAssertEqual(try actual.matches(reference, tolerating: regions), expected)
+            XCTAssertEqual(try actual.matches(reference, tolerating: regions), expected, "Iteration \(iteration)")
             if expected {
                 accepted += 1
             } else {
