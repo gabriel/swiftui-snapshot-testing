@@ -32,6 +32,32 @@ struct ExpressionPollingTests {
     }
 
     @Test
+    func cancelsSuspendedPredicateWithCaller() async throws {
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let caller = Task {
+            defer { signal.finish() }
+            return try await expression(timeout: 10) {
+                signal.yield()
+                try await Task.sleep(for: .seconds(5))
+                return true
+            }
+        }
+        var iterator = started.makeAsyncIterator()
+        try #require(await iterator.next() != nil)
+        caller.cancel()
+        await #expect(throws: CancellationError.self) {
+            try await caller.value
+        }
+    }
+
+    @Test
+    func propagatesPredicateCancellationBeforeDeadline() async {
+        await #expect(throws: CancellationError.self) {
+            try await expression(timeout: 10) { throw CancellationError() }
+        }
+    }
+
+    @Test
     func propagatesPredicateErrors() async {
         struct Failure: Error {}
         await #expect(throws: Failure.self) {
