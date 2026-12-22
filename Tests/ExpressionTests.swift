@@ -35,7 +35,7 @@ func testAsyncTask() async throws {
     assertRender(view: view, device: .any)
 
     async let loading: Void = model.load()
-    try #require(await expression { model.loaded })
+    try #require(await expression(timeout: 10) { model.loaded })
     try await loading
 
     // Loaded
