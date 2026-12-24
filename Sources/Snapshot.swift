@@ -6,6 +6,10 @@ import SwiftUI
 #endif
 
 #if os(iOS)
+    /// Compares a SwiftUI view, including embedded UIKit controls, with its reference image.
+    ///
+    /// Use `.size(width, height)` for dimensions in points or `.any` for the default size.
+    /// A `.macOS` device skips this assertion on iOS.
     @MainActor
     public func assertSnapshot(
         view: some View,
@@ -40,6 +44,10 @@ import SwiftUI
         )
     }
 #else
+    /// Compares a SwiftUI view, including embedded AppKit controls, with its reference image.
+    ///
+    /// Use `.size(width, height)` for dimensions in points or `.any` for the default size.
+    /// The backing scale defaults to 2×. An `.iOS` device skips this assertion on macOS.
     @MainActor
     public func assertSnapshot(
         view: some View,
