@@ -6,6 +6,49 @@ A Swift package that provides snapshot testing capabilities for SwiftUI views on
 - For UIKit/AppKit based SwiftUI views, use `assertSnapshot(view: view)`.
 - To wait for view tasks, use `try #require(await expression { model.loaded })`
 
+## What a failed snapshot looks like
+
+In this macOS test, `assertRender` caught a missing weather icon. The difference image shows exactly which pixels changed.
+
+| Reference | Failed snapshot | Difference |
+| :---: | :---: | :---: |
+| ![San Francisco weather card showing 64° with a sun and cloud icon](docs/images/weather-card/reference.png) | ![The same weather card without the icon](docs/images/weather-card/failure.png) | ![Only the sun and cloud stand out against a black background](docs/images/weather-card/difference.png) |
+
+<details>
+<summary>Run the weather card test</summary>
+
+The first run records the reference and reports a failure. Run the test again to confirm it passes, then remove the `Image` and its modifiers to reproduce the mismatch.
+
+```swift
+import SwiftUI
+import SwiftUISnapshotTesting
+import Testing
+
+@Test @MainActor
+func weatherCard() {
+    let card = HStack {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("San Francisco").font(.system(size: 18, weight: .semibold))
+            Text("64°").font(.system(size: 48, weight: .light))
+            Text("Partly cloudy").font(.system(size: 15))
+        }
+        Spacer()
+        Image(systemName: "cloud.sun.fill")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, .yellow)
+            .font(.system(size: 54))
+    }
+    .foregroundStyle(.white)
+    .padding(20)
+    .frame(maxHeight: .infinity)
+    .background(.indigo)
+
+    assertRender(view: card, device: .size(260, 150))
+}
+```
+
+</details>
+
 ## Requirements
 
 - iOS 16.0+ / macOS 15.0+
